@@ -1,287 +1,215 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { supabase } from "./supabase";
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from "react-router-dom";
 
-export default function App() {
+// Admin fixed credentials
+const ADMIN_EMAIL = "admin@gmail.com";
+const ADMIN_PASSWORD = "@dmin";
+
+// ---------------- Styles ----------------
+const container = {
+  minHeight: "100vh",
+  background: "linear-gradient(135deg,#0f172a,#020617)",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  color: "white",
+  fontFamily: "sans-serif",
+};
+
+const card = {
+  background: "rgba(255,255,255,0.05)",
+  padding: 40,
+  borderRadius: 12,
+  textAlign: "center",
+  boxShadow: "0 0 20px rgba(0,0,0,0.3)",
+  backdropFilter: "blur(10px)",
+  animation: "fadeIn 1s ease",
+};
+
+const button = {
+  padding: "10px 20px",
+  margin: "10px",
+  background: "#22c55e",
+  border: "none",
+  borderRadius: 6,
+  cursor: "pointer",
+  color: "black",
+  fontWeight: "bold",
+  transition: "0.3s",
+};
+
+const inputStyle = {
+  width: "100%",
+  padding: 8,
+  marginTop: 5,
+  borderRadius: 6,
+  border: "none",
+};
+
+// ---------------- Signup ----------------
+function Signup({ setUser }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
+
+  const handleSignup = async (e) => {
+    e.preventDefault();
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) setMessage(`❌ ${error.message}`);
+    else {
+      setMessage("✅ Account created! Login now.");
+      setEmail(""); setPassword("");
+      navigate("/login");
+    }
+  };
+
+  return (
+    <div style={container}>
+      <div style={card}>
+        <h1>User Sign Up</h1>
+        <form onSubmit={handleSignup}>
+          <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} required />
+          <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} required />
+          <button type="submit" style={button}>Sign Up</button>
+        </form>
+        {message && <p>{message}</p>}
+        <p>Already have an account? <Link to="/login">Login</Link></p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Login ----------------
+function Login({ setUser, isAdminLogin }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    if (isAdminLogin) {
+      if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+        setUser({ email, role: "admin" });
+        navigate("/");
+      } else setMessage("❌ Invalid admin credentials");
+      return;
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) setMessage(`❌ ${error.message}`);
+    else {
+      setUser({ email, role: "user" });
+      navigate("/");
+    }
+  };
+
+  return (
+    <div style={container}>
+      <div style={card}>
+        <h1>{isAdminLogin ? "Admin Login" : "User Login"}</h1>
+        <form onSubmit={handleLogin}>
+          <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} required />
+          <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} required />
+          <button type="submit" style={button}>Login</button>
+        </form>
+        {message && <p>{message}</p>}
+        {!isAdminLogin && <p>Don't have an account? <Link to="/signup">Sign Up</Link></p>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Dashboard ----------------
+function Dashboard({ user }) {
   const [scores, setScores] = useState([]);
   const [input, setInput] = useState("");
   const [charity, setCharity] = useState("Education Fund");
   const [winner, setWinner] = useState("");
   const [subscription, setSubscription] = useState("Free");
   const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState(null);
-const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = user.role === "admin";
+
   const bestScore = scores.length > 0 ? Math.max(...scores.map(s => s.value)) : 0;
 
-const avgScore = scores.length > 0 
-  ? (scores.reduce((a, b) => a + b.value, 0) / scores.length).toFixed(1) 
-  : 0;
-
-  // 📥 Fetch scores
   const fetchScores = async () => {
-    const { data } = await supabase
-      .from("scores")
-      .select("*")
-      .order("created_at", { ascending: false });
-
+    const { data } = await supabase.from("scores").select("*").order("created_at",{ascending:false});
     setScores(data || []);
   };
 
-  // ➕ Add score (PRD compliant)
   const addScore = async () => {
     const scoreValue = parseInt(input);
-
-    // ✅ Validation
-    if (!scoreValue || scoreValue < 1 || scoreValue > 45) {
-      alert("Score must be between 1 and 45");
-      return;
-    }
-
-    // ✅ Get existing scores
-    const { data: existingScores } = await supabase
-      .from("scores")
-      .select("*")
-      .order("created_at", { ascending: true });
-
-    let updatedScores = existingScores || [];
-
-    // ✅ Keep only last 5 scores
-    if (updatedScores.length >= 5) {
-      const oldest = updatedScores[0];
-      await supabase.from("scores").delete().eq("id", oldest.id);
-    }
-
-    // ✅ Insert new score
-    await supabase.from("scores").insert([
-      {
-        value: scoreValue,
-        charity,
-        created_at: new Date()
-      }
-    ]);
-
-    setInput("");
-    fetchScores();
+    if (!scoreValue || scoreValue<1 || scoreValue>45){ alert("Score must be 1–45"); return; }
+    const { data: existingScores } = await supabase.from("scores").select("*").order("created_at",{ascending:true});
+    let updatedScores = existingScores||[];
+    if(updatedScores.length>=5){ await supabase.from("scores").delete().eq("id",updatedScores[0].id); }
+    await supabase.from("scores").insert([{value:scoreValue,charity,created_at:new Date()}]);
+    setInput(""); fetchScores();
   };
 
-  // 🏆 Pick winner
   const pickWinner = () => {
-  if (scores.length === 0) {
-    alert("No participants");
-    return;
-  }
-
-  const random = scores[Math.floor(Math.random() * scores.length)];
-  const matchType = ["3 Match", "4 Match", "5 Match"][Math.floor(Math.random() * 3)];
-
-  setWinner(`${matchType} Winner → Score ${random.value}`);
-};
-  const login = async () => {
-  const email = prompt("Enter your email");
-  if (!email) return;
-
-  await supabase.auth.signInWithOtp({ email });
-  alert("Check your email for login link");
-};
-
-  // 💳 Payment Simulation
-  const handlePayment = () => {
-    setLoading(true);
-
-    setTimeout(() => {
-      setSubscription("Premium");
-      setLoading(false);
-      alert("✅ Payment Successful! You are now Premium.");
-    }, 2000);
+    if(scores.length===0){ alert("No participants"); return;}
+    const r = scores[Math.floor(Math.random()*scores.length)];
+    const m = ["3 Match","4 Match","5 Match"][Math.floor(Math.random()*3)];
+    setWinner(`${m} Winner → Score ${r.value}`);
   };
 
-  useEffect(() => {
-    fetchScores();
-  }, []);
+  const handlePayment = () => { setLoading(true); setTimeout(()=>{ setSubscription("Premium"); setLoading(false); alert("✅ Payment Successful!"); },2000); };
+
+  useEffect(()=>{ fetchScores(); },[]);
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: "linear-gradient(135deg,#020617,#0f172a)",
-      color: "white",
-      fontFamily: "sans-serif",
-      padding: "20px"
-    }}>
-      <h1 style={{ textAlign: "center" }}>🏌️ Golf Performance Platform</h1>
-      <div style={{ textAlign: "center", marginTop: "10px" }}>
-  <button onClick={login} style={button}>
-    Login 🔐
-  </button>
+    <div style={{ minHeight:"100vh", background:"linear-gradient(135deg,#020617,#0f172a)", color:"white", fontFamily:"sans-serif", padding:20 }}>
+      <h1 style={{ textAlign:"center" }}>🏌️ Golf Performance Platform</h1>
 
-  <button onClick={() => setIsAdmin(!isAdmin)} style={{ ...button, marginLeft: "10px" }}>
-    Toggle Admin ⚙️
-  </button>
-</div>
-
-      {/* DASHBOARD */}
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))",
-        gap: "20px",
-        marginTop: "20px"
-      }}>
-
-        {/* Subscription */}
-        <div style={card}>
-          <h3>Subscription</h3>
-          <p>Status: <b>{subscription}</b></p>
-
-          {subscription === "Free" && (
-            <button onClick={handlePayment} style={button}>
-              {loading ? "Processing..." : "Upgrade to Premium 💳"}
-            </button>
-          )}
+      {user.role==="user" && (
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))", gap:20, marginTop:20 }}>
+          <div style={card}><h3>Subscription</h3><p>Status: <b>{subscription}</b></p>{subscription==="Free" && <button onClick={handlePayment} style={button}>{loading?"Processing...":"Upgrade 💳"}</button>}</div>
+          <div style={card}><h3>Charity</h3><select value={charity} onChange={e=>setCharity(e.target.value)} style={inputStyle}><option>Education Fund</option><option>Healthcare</option><option>Environment</option></select></div>
+          <div style={card}><h3>Add Score</h3><input type="number" value={input} onChange={e=>setInput(e.target.value)} placeholder="1–45" style={inputStyle}/><button onClick={addScore} style={button}>Add Score</button></div>
+          <div style={card}><h3>🎁 Monthly Draw</h3><button onClick={pickWinner} style={button}>Pick Winner</button>{winner && <p style={{color:"#22c55e"}}>🏆 {winner}</p>}</div>
         </div>
+      )}
 
-        {/* Charity */}
-        <div style={card}>
-          <h3>Charity</h3>
-          <select
-            value={charity}
-            onChange={(e) => setCharity(e.target.value)}
-            style={inputStyle}
-          >
-            <option>Education Fund</option>
-            <option>Healthcare</option>
-            <option>Environment</option>
-          </select>
+      {isAdmin && (
+        <div style={{marginTop:30}}>
+          <h2>🧑‍💼 Admin Panel</h2>
+          <div style={card}><p>Total Entries: {scores.length}</p><button onClick={pickWinner} style={button}>Run Draw 🎯</button></div>
         </div>
+      )}
 
-        {/* Add Score */}
-        <div style={card}>
-          <h3>Add Score</h3>
-          <input
-            type="number"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Enter score (1–45)"
-            style={inputStyle}
-          />
-          <button onClick={addScore} style={button}>
-            Add Score
-          </button>
-        </div>
-
-        {/* Monthly Draw */}
-        <div style={card}>
-          <h3>🎁 Monthly Draw</h3>
-          <button onClick={pickWinner} style={button}>
-            Pick Winner
-          </button>
-          {winner && <p style={{ color: "#22c55e" }}>🏆 {winner}</p>}
-        </div>
-      </div>
-      <div style={{ marginTop: "30px" }}>
-  <h2>📊 Performance Stats</h2>
-
-  <div style={{
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))",
-    gap: "10px"
-  }}>
-    <div style={card}>
-      <h3>Total Entries</h3>
-      <p>{scores.length}</p>
-    </div>
-
-    <div style={card}>
-      <h3>Best Score</h3>
-      <p>{bestScore}</p>
-    </div>
-
-    <div style={card}>
-      <h3>Average Score</h3>
-      <p>{avgScore}</p>
-    </div>
-  </div>
-</div>
-{isAdmin && (
-  <div style={{ marginTop: "30px" }}>
-    <h2>🧑‍💼 Admin Panel</h2>
-
-    <div style={card}>
-      <p>Total Entries: {scores.length}</p>
-      <p>Best Score: {bestScore}</p>
-
-      <button onClick={pickWinner} style={button}>
-        Run Monthly Draw 🎯
-      </button>
-    </div>
-  </div>
-)}
-
-      {/* SCORE HISTORY */}
-      <div style={{ marginTop: "30px" }}>
+      <div style={{marginTop:30}}>
         <h2>Score History</h2>
-        <div style={{ marginTop: "20px" }}>
-  <h3>🏆 Leaderboard</h3>
-
-  {[...scores]
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 5)
-    .map((s, i) => (
-      <div key={s.id} style={{
-        ...card,
-        border: i === 0 ? "2px solid gold" : "none"
-      }}>
-        <p>#{i + 1} - Score: {s.value}</p>
-        <p>Charity: {s.charity}</p>
-      </div>
-    ))}
-</div>
-        <p>Total Entries: {scores.length}</p>
-
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))",
-          gap: "10px"
-        }}>
-          {scores.map((s) => (
-  <div key={s.id} style={{
-    ...card,
-    border: s.value === bestScore ? "2px solid #22c55e" : "none"
-  }}>
-              <p>Score: {s.value}</p>
-              <p>Charity: {s.charity}</p>
-              <p style={{ fontSize: "12px", opacity: 0.7 }}>
-                Date: {new Date(s.created_at).toLocaleDateString()}
-              </p>
-            </div>
-          ))}
-        </div>
+        {scores.map(s=><div key={s.id} style={{...card,border:s.value===bestScore?"2px solid #22c55e":"none"}}><p>Score: {s.value}</p><p>Charity: {s.charity}</p></div>)}
       </div>
     </div>
   );
 }
 
-/* STYLES */
-const card = {
-  background: "rgba(255,255,255,0.05)",
-  padding: "15px",
-  borderRadius: "12px",
-  backdropFilter: "blur(10px)",
-  boxShadow: "0 0 10px rgba(0,0,0,0.3)"
-};
+// ---------------- APP ----------------
+export default function App() {
+  const [user, setUser] = useState(null);
 
-const button = {
-  marginTop: "10px",
-  padding: "10px",
-  background: "#22c55e",
-  border: "none",
-  borderRadius: "6px",
-  cursor: "pointer",
-  color: "black",
-  fontWeight: "bold"
-};
+  return (
+    <Router>
+      {!user && (
+        <div style={container}>
+          <div style={card}>
+            <h1>🏌️ Golf Platform</h1>
+            <Link to="/login"><button style={button}>User</button></Link>
+            <Link to="/admin-login"><button style={{...button, marginLeft:10}}>Admin</button></Link>
+          </div>
+        </div>
+      )}
 
-const inputStyle = {
-  width: "100%",
-  padding: "8px",
-  marginTop: "5px",
-  borderRadius: "6px",
-  border: "none"
-};
+      <Routes>
+        <Route path="/signup" element={<Signup setUser={setUser}/>} />
+        <Route path="/login" element={<Login setUser={setUser} />} />
+        <Route path="/admin-login" element={<Login setUser={setUser} isAdminLogin={true} />} />
+        <Route path="/" element={user && <Dashboard user={user}/>} />
+      </Routes>
+    </Router>
+  );
+}
